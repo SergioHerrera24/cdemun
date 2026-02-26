@@ -1,0 +1,60 @@
+[build]
+  # Comando para construir el proyecto
+  command = "npm run build"
+  
+  # Directorio donde se generan los archivos estáticos
+  publish = "dist"
+
+[build.environment]
+  # Versión de Node.js
+  NODE_VERSION = "18"
+  
+  # Variables de entorno para el build
+  NPM_FLAGS = "--legacy-peer-deps"
+
+# Redirecciones para SPA (Single Page Application)
+# Esto asegura que las rutas de React Router funcionen al recargar
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Headers de seguridad y performance
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    X-XSS-Protection = "1; mode=block"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Cache para archivos estáticos (JS, CSS, imágenes)
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Configuración de formularios de Netlify (si los usas)
+[forms]
+  # Los formularios se detectan automáticamente en el HTML
+
+# Configuración de funciones serverless (si las necesitas después)
+[functions]
+  directory = "netlify/functions"
+
+# Configuración de edge functions (si las necesitas)
+[[edge_functions]]
+  function = "hello"
+  path = "/api/hello"
+
+# Plugins de Netlify (opcional)
+[[plugins]]
+  package = "@netlify/plugin-lighthouse"
+  [plugins.inputs]
+    # Configuración de Lighthouse para CI
+    [plugins.inputs.audits]
+      performance = true
+      accessibility = true
+      best-practices = true
+      seo = true
+      pwa = true

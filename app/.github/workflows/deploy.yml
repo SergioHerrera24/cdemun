@@ -1,0 +1,139 @@
+# GitHub Actions - Auto Deploy a Netlify
+# Este workflow se ejecuta automáticamente cuando haces push a la rama main
+
+name: Deploy to Netlify
+
+# Disparadores del workflow
+on:
+  # Se ejecuta en push a la rama main
+  push:
+    branches:
+      - main
+      - master
+  
+  # También se puede ejecutar manualmente desde GitHub Actions
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Entorno de deploy'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+
+# Permisos necesarios
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  # Job de build y test
+  build:
+    name: Build Application
+    runs-on: ubuntu-latest
+    
+    steps:
+      # 1. Checkout del código
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      # 2. Configurar Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+      
+      # 3. Instalar dependencias
+      - name: Install dependencies
+        run: npm ci
+      
+      # 4. Ejecutar linter
+      - name: Run linter
+        run: npm run lint
+        continue-on-error: true
+      
+      # 5. Type check
+      - name: Type check
+        run: npx tsc --noEmit
+        continue-on-error: true
+      
+      # 6. Build de la aplicación
+      - name: Build application
+        run: npm run build
+        env:
+          NODE_ENV: production
+      
+      # 7. Guardar el build como artifact
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-files
+          path: dist/
+          retention-days: 1
+
+  # Job de deploy a Netlify
+  deploy:
+    name: Deploy to Netlify
+    needs: build  # Espera a que termine el job de build
+    runs-on: ubuntu-latest
+    
+    steps:
+      # 1. Checkout del código (necesario para netlify.toml)
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      # 2. Descargar el build artifact
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build-files
+          path: dist/
+      
+      # 3. Deploy a Netlify usando el CLI
+      - name: Deploy to Netlify
+        uses: nwtgck/actions-netlify@v3.0
+        with:
+          # Directorio a deployar
+          publish-dir: './dist'
+          
+          # Mensaje del deploy
+          production-deploy: true
+          
+          # Mensaje del commit
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          deploy-message: "Deploy from GitHub Actions - ${{ github.event.head_commit.message }}"
+          
+          # Habilitar comentarios en PRs (opcional)
+          enable-pull-request-comment: true
+          enable-commit-comment: true
+          
+          # Sobrescribir el deploy (para producción)
+          overwrites-pull-request-comment: true
+        
+        env:
+          # Estas variables debes configurarlas en GitHub Secrets
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+  # Job de notificación (opcional)
+  notify:
+    name: Notify Deployment
+    needs: deploy
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+      - name: Notify success
+        if: needs.deploy.result == 'success'
+        run: |
+          echo "✅ Deploy exitoso a Netlify!"
+          echo "🌐 Sitio: ${{ vars.NETLIFY_SITE_URL }}"
+      
+      - name: Notify failure
+        if: needs.deploy.result == 'failure'
+        run: |
+          echo "❌ El deploy falló"
+          echo "Por favor revisa los logs de GitHub Actions"
